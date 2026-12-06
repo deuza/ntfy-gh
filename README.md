@@ -7,7 +7,7 @@ installer, un seul appel (à la main ou par cron) traite tous les dépôts.
 ## Contenu
 
 ```text
-ntfy-gh-1.0.0/
+ntfy-gh/
 ├── ntfy-gh.sh               veille (1.0.0)
 ├── ntfy-send.sh             envoi ntfy (0.5.0, issu de needrestart-ntfy 0.4.0)
 ├── ntfy-send.conf           serveur et topic, droits 0600
@@ -56,27 +56,6 @@ apt install curl
 
 `iconv`, `logger` et les autres commandes utilisées sont présentes sur une
 Debian standard.
-
-## Mise à jour depuis une version précédente
-
-Ne décompressez pas l'archive par-dessus votre dossier : `ntfy-send.conf`
-(votre topic) serait remplacé. Copiez seulement les fichiers nécessaires :
-
-```sh
-tar xzf ntfy-gh-1.0.0.tar.gz
-cd ntfy-gh-1.0.0 && sha256sum -c SHA256SUMS && cd ..
-cp ntfy-gh-1.0.0/ntfy-gh.sh /chemin/du/dossier/
-rm /chemin/du/dossier/github-release-ntfy.sh
-echo deuza/ntfy-gh >>/chemin/du/dossier/repos.conf   # si absent
-```
-
-Depuis la 1.0.0, le script s'appelle `ntfy-gh.sh` : supprimez l'ancien
-`github-release-ntfy.sh` et corrigez la ligne cron. Le journal syslog
-change d'étiquette (`ntfy-gh.sh`).
-
-`ntfy-send.sh` n'a pas changé depuis la 0.2.0. Les fichiers de `state/`
-sont repris tels quels : les dépôts déjà suivis ne renvoient pas
-de notification.
 
 ## Première installation
 
