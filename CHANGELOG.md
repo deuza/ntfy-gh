@@ -1,12 +1,35 @@
 # Changelog
 
-Toutes les évolutions notables de github-release-ntfy sont consignées dans ce
+Toutes les évolutions notables de ntfy-gh (anciennement github-release-ntfy) sont consignées dans ce
 fichier.
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) et le
 projet applique le [versionnage sémantique](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-06
+
+Première version publiée sur GitHub, sous le nom ntfy-gh. Le script et la
+ligne de commande sont désormais considérés comme stables (versionnage
+sémantique). `ntfy-send.sh` garde sa propre version, 0.5.0.
+
+### Added
+
+- Dépôt sans aucune release : GitHub redirige `/releases/latest` vers
+  `/releases`. Ce cas n'est plus une erreur ("redirection inattendue",
+  code 1) : le dépôt est mémorisé comme sans release (`(none)` dans son
+  fichier d'état) et sa première release est notifiée ("Première release").
+- ntfy-gh se surveille lui-même : `repos.conf` livré avec `deuza/ntfy-gh`.
+
+### Changed
+
+- Projet renommé ntfy-gh (archive `ntfy-gh-<version>.tar.gz`), et script
+  `github-release-ntfy.sh` renommé `ntfy-gh.sh` : ligne cron à corriger,
+  étiquette syslog `ntfy-gh.sh`. `ntfy-send.sh` garde son nom.
+- `repos.conf` livré : electron/electron, LeelaChessZero/lc0 et
+  official-stockfish/Stockfish passent en exemples commentés.
+- `-t` sur un dépôt sans release : notification de test qui le signale.
 
 ## [0.4.0] - 2026-12-05
 

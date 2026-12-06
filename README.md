@@ -1,4 +1,4 @@
-# github-release-ntfy
+# ntfy-gh
 
 Une notification [ntfy](https://ntfy.sh/) pour chaque nouvelle release
 stable des dépôts GitHub que vous choisissez. Dossier autonome : rien à
@@ -7,8 +7,8 @@ installer, un seul appel (à la main ou par cron) traite tous les dépôts.
 ## Contenu
 
 ```text
-github-release-ntfy-0.4.0/
-├── github-release-ntfy.sh   veille (0.4.0)
+ntfy-gh-1.0.0/
+├── ntfy-gh.sh               veille (1.0.0)
 ├── ntfy-send.sh             envoi ntfy (0.5.0, issu de needrestart-ntfy 0.4.0)
 ├── ntfy-send.conf           serveur et topic, droits 0600
 ├── repos.conf               dépôts surveillés, un par ligne
@@ -17,9 +17,15 @@ github-release-ntfy-0.4.0/
 └── SHA256SUMS
 ```
 
-Le sous-dossier `state/` est créé au premier lancement (droits 0700) ; il
-contient un fichier par dépôt, `propriétaire_dépôt.tag`, avec le dernier
-tag vu.
+Le sous-dossier `state/` (droits 0700), créé au premier lancement, contient un fichier par dépôt,
+`propriétaire_dépôt.tag`, avec le dernier tag vu. Il est toujours lu à côté
+du script, où que soit installé le dossier (par exemple
+`/usr/local/bin/ntfy-gh/state/`), quel que soit le répertoire courant.
+
+ntfy-gh se surveille lui-même : `repos.conf` contient `deuza/ntfy-gh`. Le
+premier lancement mémorise la version publiée à ce moment ; vous êtes
+ensuite prévenu dès qu'une version plus récente sort. Retirez la ligne de
+`repos.conf` pour ne plus l'être.
 
 ## Fonctionnement
 
@@ -31,6 +37,10 @@ tag vu.
   beta et nightly sont ignorées.
 - Premier passage d'un dépôt : son tag actuel est mémorisé, sans
   notification.
+- Dépôt qui n'a encore aucune release (GitHub redirige alors
+  `/releases/latest` vers `/releases`) : ce n'est pas une erreur. Il est
+  mémorisé comme tel (`(none)` dans son fichier d'état) et sa première
+  release sera notifiée.
 - Passages suivants : une notification par dépôt dont le tag a changé, puis
   mémorisation. Si un envoi échoue, rien n'est mémorisé pour ce dépôt et le
   passage suivant réessaie.
@@ -47,28 +57,32 @@ apt install curl
 `iconv`, `logger` et les autres commandes utilisées sont présentes sur une
 Debian standard.
 
-## Mise à jour depuis la 0.3.0
+## Mise à jour depuis une version précédente
 
 Ne décompressez pas l'archive par-dessus votre dossier : `ntfy-send.conf`
-(votre topic) serait remplacé. Copiez seulement le script et la liste :
+(votre topic) serait remplacé. Copiez seulement les fichiers nécessaires :
 
 ```sh
-tar xzf github-release-ntfy-0.4.0.tar.gz
-cd github-release-ntfy-0.4.0 && sha256sum -c SHA256SUMS && cd ..
-cp github-release-ntfy-0.4.0/github-release-ntfy.sh /chemin/du/dossier/
-cp -i github-release-ntfy-0.4.0/repos.conf /chemin/du/dossier/
-vi /chemin/du/dossier/repos.conf
+tar xzf ntfy-gh-1.0.0.tar.gz
+cd ntfy-gh-1.0.0 && sha256sum -c SHA256SUMS && cd ..
+cp ntfy-gh-1.0.0/ntfy-gh.sh /chemin/du/dossier/
+rm /chemin/du/dossier/github-release-ntfy.sh
+echo deuza/ntfy-gh >>/chemin/du/dossier/repos.conf   # si absent
 ```
 
+Depuis la 1.0.0, le script s'appelle `ntfy-gh.sh` : supprimez l'ancien
+`github-release-ntfy.sh` et corrigez la ligne cron. Le journal syslog
+change d'étiquette (`ntfy-gh.sh`).
+
 `ntfy-send.sh` n'a pas changé depuis la 0.2.0. Les fichiers de `state/`
-sont repris tels quels : les dépôts déjà suivis ne renvoient pas de
-notification. La ligne cron existante reste valable.
+sont repris tels quels : les dépôts déjà suivis ne renvoient pas
+de notification.
 
 ## Première installation
 
 ```sh
-tar xzf github-release-ntfy-0.4.0.tar.gz
-cd github-release-ntfy-0.4.0
+tar xzf ntfy-gh-1.0.0.tar.gz
+cd ntfy-gh-1.0.0
 sha256sum -c SHA256SUMS
 ```
 
@@ -94,6 +108,7 @@ sans aucun droit pour le groupe ni pour les autres.
 ignorées ; tout ce qui suit le nom sur la ligne est ignoré.
 
 ```text
+deuza/ntfy-gh
 electron/electron
 LeelaChessZero/lc0
 official-stockfish/Stockfish   # moteur d'échecs
@@ -106,16 +121,16 @@ arrête le script (code 2) en indiquant son numéro.
 
 ```sh
 # Test de bout en bout : une notification par dépôt, avec sa release en cours.
-./github-release-ntfy.sh -t
+./ntfy-gh.sh -t
 
 # Simulation : interroge GitHub, n'envoie rien, n'écrit rien.
-./github-release-ntfy.sh -n
+./ntfy-gh.sh -n
 
 # Lancement réel.
-./github-release-ntfy.sh
+./ntfy-gh.sh
 
 # Un ou plusieurs dépôts précis, à la place de repos.conf.
-./github-release-ntfy.sh -r electron/electron -r LeelaChessZero/lc0 -t
+./ntfy-gh.sh -r electron/electron -r LeelaChessZero/lc0 -t
 ```
 
 Le script peut être appelé par son chemin depuis n'importe quel répertoire.
@@ -127,7 +142,7 @@ ancien puis relancez :
 
 ```sh
 echo v0.0.0 >state/electron_electron.tag
-./github-release-ntfy.sh
+./ntfy-gh.sh
 ```
 
 ## Options
@@ -164,7 +179,7 @@ Un verrou orphelin (arrêt brutal) se supprime avec, par exemple,
 Les erreurs s'affichent et partent aussi dans syslog :
 
 ```sh
-journalctl -t github-release-ntfy.sh -t ntfy-send.sh
+journalctl -t ntfy-gh.sh -t ntfy-send.sh
 ```
 
 ## Lancement automatique
@@ -173,5 +188,5 @@ Un seul appel pour tous les dépôts, par exemple dans `/etc/crontab`
 (toutes les heures, minute 23) :
 
 ```text
-23 *    * * *   root    /chemin/vers/le/dossier/github-release-ntfy.sh
+23 *    * * *   root    /chemin/vers/le/dossier/ntfy-gh.sh
 ```

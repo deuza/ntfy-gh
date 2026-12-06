@@ -1,15 +1,17 @@
 #!/bin/sh
 # =============================================================================
-# github-release-ntfy.sh - Surveille la dernière release stable d'un ou de
-#                          plusieurs dépôts GitHub et envoie une notification
-#                          ntfy pour chaque release nouvelle.
+# ntfy-gh.sh - Surveille la dernière release stable d'un ou de plusieurs
+#              dépôts GitHub et envoie une notification ntfy pour chaque
+#              release nouvelle (anciennement github-release-ntfy.sh).
 #
-# Version : 0.4.0
+# Projet : ntfy-gh (https://github.com/deuza/ntfy-gh)
+#
+# Version : 1.0.0
 #
 # Usage :
-#   github-release-ntfy.sh [-f liste] [-r propriétaire/dépôt]... [-c conf_ntfy]
-#                          [-s rép_état] [-x ntfy-send.sh] [-p priorité]
-#                          [-t] [-n] [-h] [-v]
+#   ntfy-gh.sh [-f liste] [-r propriétaire/dépôt]... [-c conf_ntfy]
+#              [-s rép_état] [-x ntfy-send.sh] [-p priorité]
+#              [-t] [-n] [-h] [-v]
 #
 # Dépôts surveillés :
 #   - par défaut, ceux du fichier repos.conf du répertoire du script, un
@@ -31,6 +33,8 @@
 #
 #   Le dernier tag vu est conservé dans <rép_état>/<propriétaire>_<dépôt>.tag.
 #   - Premier passage : le tag est mémorisé, sans notification.
+#   - Dépôt sans aucune release : mémorisé comme tel ; sa première release
+#     sera notifiée.
 #   - Tag différent du précédent : notification, puis mémorisation. Si l'envoi
 #     échoue, l'état n'est pas modifié : le passage suivant réessaiera.
 #   Un dépôt en erreur n'empêche pas de traiter les suivants : une
@@ -62,8 +66,12 @@ export LC_ALL
 # Le fichier d'état n'a pas à être lisible par d'autres comptes.
 umask 077
 
-VERSION='0.4.0'
-PROG='github-release-ntfy.sh'
+VERSION='1.0.0'
+PROG='ntfy-gh.sh'
+
+# Contenu du fichier d'état d'un dépôt qui n'a encore aucune release. Les
+# parenthèses sont refusées dans un tag : aucune confusion possible.
+NO_RELEASE='(none)'
 
 # Saut de ligne seul, séparateur de la liste des dépôts.
 NL='
@@ -270,26 +278,35 @@ check_repo() {
 		;;
 	esac
 
-	# La cible doit être https://github.com/<dépôt>/releases/tag/<tag>.
+	# Deux cibles possibles :
+	#   - https://github.com/<dépôt>/releases/tag/<tag> : release en cours ;
+	#   - https://github.com/<dépôt>/releases : le dépôt existe mais n'a
+	#     encore aucune release publiée. Ce n'est pas une erreur : le dépôt
+	#     est mémorisé comme "sans release", et sa première release sera
+	#     notifiée.
 	# GitHub peut corriger la casse du dépôt : seul le suffixe est exigé.
 	case $location in
-	https://github.com/*/releases/tag/?*) ;;
+	https://github.com/*/releases/tag/?*)
+		tag=${location##*/releases/tag/}
+		;;
+	https://github.com/?*/releases)
+		tag=''
+		;;
 	*)
 		log err "$repo : redirection inattendue : $location"
 		return 1
 		;;
 	esac
 
-	tag=${location##*/releases/tag/}
-
 	# Le tag est écrit dans un fichier et dans la notification : caractères
-	# restreints, longueur bornée.
+	# restreints, longueur bornée. Les parenthèses sont exclues, ce qui
+	# garantit qu'aucun tag ne peut valoir NO_RELEASE.
 	case $tag in
 	*[!A-Za-z0-9._+-]*)
 		log err "$repo : tag inattendu : $tag"
 		return 1
 		;;
-	*) ;; # tag accepté, longueur vérifiée ci-dessous
+	*) ;; # tag accepté (ou vide), longueur vérifiée ci-dessous
 	esac
 	if [ "${#tag}" -gt 100 ]; then
 		log err "$repo : tag trop long : $tag"
@@ -305,15 +322,42 @@ check_repo() {
 	# Mode test : notification avec la release en cours et le dernier tag
 	# mémorisé, sans toucher à l'état.
 	if [ "$TEST" -eq 1 ]; then
-		if ! notify "Test $repo $tag" 'test_tube' \
-			"Test : dernière release stable de $repo : $tag
-Dernier tag mémorisé : ${previous:-aucun}
+		if [ -n "$tag" ]; then
+			test_title="Test $repo $tag"
+			test_current=$tag
+		else
+			test_title="Test $repo (aucune release)"
+			test_current='aucune release publiée'
+		fi
+		case $previous in
+		'') test_previous='aucun' ;;
+		"$NO_RELEASE") test_previous='aucun (dépôt sans release)' ;;
+		*) test_previous=$previous ;;
+		esac
+		if ! notify "$test_title" 'test_tube' \
+			"Test : dernière release stable de $repo : $test_current
+Dernier tag mémorisé : $test_previous
 $location"; then
 			log err "$repo : notification de test non envoyée"
 			return 1
 		fi
 		if [ "$DRY_RUN" -eq 0 ]; then
-			log info "$repo : notification de test envoyée ($tag)"
+			log info "$repo : notification de test envoyée (${tag:-aucune release})"
+		fi
+		return 0
+	fi
+
+	# Dépôt sans release : rien à notifier. Au premier passage, il est
+	# mémorisé comme tel, pour que sa première release soit notifiée. S'il
+	# avait déjà une release (toutes supprimées depuis), l'état est conservé.
+	if [ -z "$tag" ]; then
+		if [ "$DRY_RUN" -eq 1 ]; then
+			printf '%s\n' "$repo : aucune release publiée pour l'instant"
+			return 0
+		fi
+		if [ -z "$previous" ]; then
+			save_tag "$state_file" "$NO_RELEASE" || return 2
+			log info "$repo : aucune release publiée, sa première sera notifiée"
 		fi
 		return 0
 	fi
@@ -337,9 +381,17 @@ $location"; then
 
 	# Aucune comparaison de versions : un changement de tag est signalé tel
 	# quel, y compris un retour en arrière (release retirée).
-	if ! notify "Nouvelle release $repo $tag" 'package,new' \
-		"$repo : $previous -> $tag
-$location"; then
+	if [ "$previous" = "$NO_RELEASE" ]; then
+		title="Première release $repo $tag"
+		body="$repo : première release, $tag
+$location"
+	else
+		title="Nouvelle release $repo $tag"
+		body="$repo : $previous -> $tag
+$location"
+	fi
+
+	if ! notify "$title" 'package,new' "$body"; then
 		# ntfy-send.sh a déjà journalisé la cause. L'état reste inchangé
 		# pour que le passage suivant réessaie.
 		log err "$repo : notification de $tag non envoyée, nouvel essai au prochain passage"
